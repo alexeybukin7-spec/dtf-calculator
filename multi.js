@@ -7,7 +7,7 @@ const store=(key,val)=>{try{localStorage.setItem(key,JSON.stringify(val))}catch(
 const libraryKey='dtf-print-library-v1',orderKey='dtf-active-order-v1';
 let prints=read(libraryKey,[]);if(!Array.isArray(prints))prints=[];
 let orderItems=read(orderKey,[]);if(!Array.isArray(orderItems))orderItems=[];
-let editing=null;
+let editing=null;const selectedItems=new Set();
 const money=x=>rub(Number(x)||0),fmt=x=>Number(x||0).toLocaleString('ru-RU',{maximumFractionDigits:3});
 const newid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const val=id=>Math.max(0,Number(by(id)?.value)||0);
@@ -22,6 +22,45 @@ function metrage(p,qty){
  return Number((raw*(1+v('reserve')/100)).toFixed(3));
 }
 function persistOrder(){store(orderKey,orderItems)}
+function groupedRows(raw){
+ const result=[],groups=new Map();
+ for(const r of raw){
+  const source=orderItems.find(x=>x.id===r.id),key=source?.groupId;
+  if(!key){result.push({...r,components:[{name:r.name,qty:r.qty,meters:r.meters}],groupId:null});continue}
+  let group=groups.get(key);
+  if(!group){
+   group={id:key,groupId:key,name:source.groupName||'Изделие с несколькими принтами',
+    qty:r.qty,meters:0,base:0,partner:0,transferFee:0,total:0,unit:0,production:0,bankCost:0,components:[]};
+   groups.set(key,group);result.push(group);
+  }
+  group.meters+=r.meters;group.base+=r.base;group.partner+=r.partner;
+  group.transferFee+=r.transferFee;group.total+=r.total;
+  group.production+=r.production;group.bankCost+=r.bankCost;
+  group.components.push({name:r.name,qty:r.qty,meters:r.meters});
+ }
+ result.forEach(item=>{item.unit=item.qty>0?item.total/item.qty:0});
+ return result;
+}
+by('groupSelected').onclick=()=>{
+ const chosen=orderItems.filter(x=>selectedItems.has(x.id));
+ if(chosen.length<2)return alert('Отметь не менее двух принтов.');
+ if(chosen.some(x=>Math.floor(Number(x.qty)||0)!==Math.floor(Number(chosen[0].qty)||0)))
+  return alert('Для объединения количество у принтов должно совпадать. Если на одном изделии два принта, задай одинаковое количество обоих принтов.');
+ const initial=chosen.find(x=>x.groupName)?.groupName||'Изделие с несколькими принтами';
+ const name=prompt('Как назвать готовое изделие для клиента?',initial);
+ if(name===null)return;
+ if(!name.trim())return alert('Название изделия не может быть пустым.');
+ const groupId=newid();
+ chosen.forEach(x=>{x.groupId=groupId;x.groupName=name.trim()});
+ selectedItems.clear();persistOrder();renderOrder();calc();
+};
+by('ungroupSelected').onclick=()=>{
+ const chosen=orderItems.filter(x=>selectedItems.has(x.id));
+ if(!chosen.length)return alert('Выбери принты для разъединения.');
+ const ids=new Set(chosen.map(x=>x.groupId).filter(Boolean));
+ for(const item of orderItems){if(ids.has(item.groupId)){delete item.groupId;delete item.groupName}}
+ selectedItems.clear();persistOrder();renderOrder();calc();
+};
 function renderLibrary(){
  const select=by('choosePrint'),prev=select.value;
  select.replaceChildren();
@@ -87,8 +126,10 @@ function rows(){
  });
 }
 function totals(){
- const rr=rows(),t=rr.reduce((acc,r)=>{acc.total+=r.total;acc.qty+=r.qty;acc.meters+=r.meters;acc.partner+=r.partner;acc.production+=r.production;acc.mine+=r.base+r.transferFee-r.production;acc.bankCost+=r.bankCost;return acc},{total:0,qty:0,meters:0,partner:0,production:0,mine:0,bankCost:0});
- return {rows:rr,...t,margin:t.partner+t.mine};
+ const rr=rows(),presented=groupedRows(rr);
+ const t=rr.reduce((acc,r)=>{acc.total+=r.total;acc.meters+=r.meters;acc.partner+=r.partner;acc.production+=r.production;acc.mine+=r.base+r.transferFee-r.production;acc.bankCost+=r.bankCost;return acc},{total:0,meters:0,partner:0,production:0,mine:0,bankCost:0});
+ t.qty=presented.reduce((sum,r)=>sum+r.qty,0);
+ return {rows:presented,rawRows:rr,...t,margin:t.partner+t.mine};
 }
 function renderOrder(){
  const target=by('orderPrintList');target.replaceChildren();
@@ -96,14 +137,26 @@ function renderOrder(){
  for(const item of orderItems){
   const row=document.createElement('div');row.className='orderPrint';
   const head=document.createElement('div');head.className='orderPrintHead';
-  const label=document.createElement('strong');label.textContent=item.name;
+  const check=document.createElement('input');check.type='checkbox';check.className='orderCheck';check.checked=selectedItems.has(item.id);check.setAttribute('aria-label','Выбрать '+item.name);
+  check.onchange=()=>{if(check.checked)selectedItems.add(item.id);else selectedItems.delete(item.id)};
+  const label=document.createElement('strong');label.className='orderPrintLabel';label.textContent=item.name;
   const remove=document.createElement('button');remove.type='button';remove.textContent='Убрать';remove.onclick=()=>{orderItems=orderItems.filter(x=>x.id!==item.id);persistOrder();renderOrder();calc()};
-  head.append(label,remove);
+  head.append(check,label,remove);
   const detail=document.createElement('div');detail.className='small';detail.textContent=fmt(item.qty)+' шт. · '+fmt(item.meters)+' м';
   const rr=rows().find(x=>x.id===item.id);
   const moneyline=document.createElement('div');moneyline.className='orderPrice';
   moneyline.textContent=money(rr?.unit)+' / шт. · Всего '+money(rr?.total);
-  row.append(head,detail,moneyline);target.append(row);
+  row.append(head,detail);
+  if(item.groupId){const tag=document.createElement('div');tag.className='orderGroupTag';tag.textContent='В составе изделия: '+(item.groupName||'Без названия');row.append(tag)}
+  row.append(moneyline);target.append(row);
+ }
+ const groups=groupedRows(rows()).filter(x=>x.groupId);
+ for(const group of groups){
+  const box=document.createElement('div');box.className='orderGroupSummary';
+  const title=document.createElement('b');title.textContent=group.name;
+  const detail=document.createElement('div');detail.className='small';
+  detail.textContent=group.components.length+' принта · '+fmt(group.qty)+' изделий · '+money(group.unit)+'/шт. · '+money(group.total)+' всего';
+  box.append(title,detail);target.prepend(box);
  }
 }
 calc=function(){
@@ -114,7 +167,7 @@ calc=function(){
  by('cash').classList.toggle('active',!bank);by('bank').classList.toggle('active',bank);
  const display=x=>valid?money(x):'—';
  by('total').textContent=display(t.total);
- by('unit').textContent=orderItems.length===1&&valid?money(t.rows[0].unit):orderItems.length>1?'По каждой позиции ниже':'—';
+ by('unit').textContent=t.rows.length===1&&valid?money(t.rows[0].unit):t.rows.length>1?'По каждой позиции ниже':'—';
  by('partner').textContent=display(t.partner);by('mine').textContent=display(t.mine);
  by('partnerRevenue').textContent=valid&&t.total?percent(t.partner/t.total*100)+' от выручки':'—';
  by('mineRevenue').textContent=valid&&t.total?percent(t.mine/t.total*100)+' от выручки':'—';
@@ -134,7 +187,9 @@ updateClientQuote=function(){
  for(const item of t.rows){
   const row=document.createElement('div');row.className='quoteProductRow';
   const name=document.createElement('div');name.className='quoteProductName';name.textContent=item.name;
-  const meta=document.createElement('div');meta.className='quoteProductMeta';meta.textContent=fmt(item.qty)+' шт. · '+fmt(item.meters)+' м';
+  const meta=document.createElement('div');meta.className='quoteProductMeta';
+  meta.textContent=fmt(item.qty)+' шт. · '+fmt(item.meters)+' м';
+  if(item.components.length>1)meta.textContent+=' · '+item.components.map(x=>x.name).join(' + ');
   const unit=document.createElement('div');unit.className='quoteProductUnit';unit.textContent=valid?money(item.unit)+'/шт.':'—';
   const total=document.createElement('strong');total.className='quoteProductTotal';total.textContent=valid?money(item.total):'—';
   const left=document.createElement('div');left.append(name,meta);
@@ -143,10 +198,10 @@ updateClientQuote=function(){
  by('clientTotal').textContent=valid?money(t.total):'—';
  by('clientUnit').textContent='Позиций: '+t.rows.length+' · Изделий: '+fmt(t.qty)+' шт.';
  const lines=['Ракель Принт-КМВ','РАСЧЁТ СТОИМОСТИ DTF'];
- t.rows.forEach((item,i)=>lines.push((i+1)+'. '+item.name+' — '+fmt(item.qty)+' шт. × '+money(item.unit)+' = '+money(item.total)));
+ t.rows.forEach((item,i)=>{lines.push((i+1)+'. '+item.name+' — '+fmt(item.qty)+' шт. × '+money(item.unit)+' = '+money(item.total));if(item.components.length>1)lines.push('   Принты: '+item.components.map(x=>x.name).join(' + '))});
  lines.push('','ВСЕГО К ОПЛАТЕ: '+(valid?money(t.total):'—'));
  clientQuoteText=lines.join('\n');
- quoteData=valid?{text:clientQuoteText,amount:t.total,meters:t.meters,qty:t.qty,items:t.rows.map(x=>({name:x.name,qty:x.qty,meters:x.meters,unit:x.unit,total:x.total,params:x.params})),createdAt:new Date().toISOString()}:null;
+ quoteData=valid?{text:clientQuoteText,amount:t.total,meters:t.meters,qty:t.qty,items:t.rows.map(x=>({name:x.name,qty:x.qty,meters:x.meters,unit:x.unit,total:x.total,params:x.params||null,components:x.components})),orderItems:orderItems.map(x=>({...x})),createdAt:new Date().toISOString()}:null;
 };
 function billEntryItems(entry){
  if(Array.isArray(entry.items)&&entry.items.length)return entry.items.map(x=>({...x,qty:Number(x.qty)||0,total:Number(x.total)||0,unit:Number(x.unit)||0,meters:Number(x.meters)||0}));
@@ -180,7 +235,8 @@ makeInvoicePdf=async function(entry){
   slice.forEach((item,i)=>{
    const y=600+i*103;
    txt(fit(item.name,555,30),left,y,30,650,'#22242a');
-   txt(fmt(item.qty)+' шт. · '+fmt(item.meters)+' м',left,y+35,22,400,'#737580');
+   const itemDetails=(Array.isArray(item.components)&&item.components.length>1)?item.components.map(x=>x.name).join(' + '):fmt(item.meters)+' м';
+   txt(fit(fmt(item.qty)+' шт. · '+itemDetails,550,22),left,y+35,22,400,'#737580');
    txt(moneyPdf(item.unit),855,y+12,26,500,'#30323a','right');
    txt(moneyPdf(item.total),right,y+12,27,650,'#22242a','right');
    rule(y+63);
@@ -228,9 +284,10 @@ renderHistory=function(){
   const action=(title,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=title;b.onclick=fn;actions.append(b)};
   action('Открыть',()=>{
    if(entry.settings){ids.forEach(id=>{if(entry.settings[id]!==undefined){if(by(id).type==='checkbox')by(id).checked=!!entry.settings[id];else by(id).value=entry.settings[id]}});payment=entry.settings.payment==='bank'?'bank':'cash'}
-   if(Array.isArray(entry.items)&&entry.items.length)orderItems=entry.items.map(x=>({id:newid(),sourceId:null,name:x.name,meters:x.meters,qty:x.qty,params:x.params||null}));
+   if(Array.isArray(entry.orderItems)&&entry.orderItems.length)orderItems=entry.orderItems.map(x=>({...x,id:newid(),sourceId:null}));
+   else if(Array.isArray(entry.items)&&entry.items.length)orderItems=entry.items.flatMap(x=>Array.isArray(x.components)&&x.components.length>1?x.components.map(c=>({id:newid(),sourceId:null,name:c.name,meters:c.meters,qty:c.qty,groupId:x.name+'-'+entry.id,groupName:x.name,params:null})): [{id:newid(),sourceId:null,name:x.name,meters:x.meters,qty:x.qty,params:x.params||null}]);
    else orderItems=[{id:newid(),sourceId:null,name:'DTF-печать',meters:entry.meters,qty:entry.qty,params:null}];
-   persistOrder();calc();tab('price');by('clientTotal').scrollIntoView({behavior:'smooth',block:'center'});
+   selectedItems.clear();persistOrder();calc();tab('price');by('clientTotal').scrollIntoView({behavior:'smooth',block:'center'});
   });
   action('PDF',()=>sendPdf(entry));action('Скачать',()=>downloadPdf(entry));
   action('Удалить',()=>{if(confirm('Удалить расчёт из истории?')){quoteHistory=quoteHistory.filter(x=>x.id!==entry.id);store(historyKey,quoteHistory);renderHistory()}});
