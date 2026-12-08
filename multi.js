@@ -24,6 +24,7 @@ let selected=read(selectionKey,[]);
 if(!Array.isArray(selected))selected=[];
 selected=selected.filter(id=>products.some(p=>p.id===id));
 let activeProductId=null,editPrintId=null;
+let manualMeters=by('meters').value,manualPieces=by('pieces').value,wasProductMode=false;
 const button=(text,action,cl)=>{const b=document.createElement('button');b.type='button';b.textContent=text;if(cl)b.className=cl;b.onclick=action;return b};
 const div=(cls,text)=>{const d=document.createElement('div');if(cls)d.className=cls;if(text!==undefined)d.textContent=text;return d};
 const allParams=()=>{const p={};lengthIds.forEach(id=>p[id]=by(id).type==='checkbox'?by(id).checked:by(id).value);return p};
@@ -134,6 +135,7 @@ function renderProducts(){
   label.textContent='Количество изделий, шт.';
   const input=document.createElement('input');input.type='number';input.min='0';input.step='1';input.value=p.qty;input.setAttribute('aria-label','Количество для '+p.name);
   input.oninput=()=>setQuantity(p.id,input.value);
+  input.onchange=()=>renderProducts();
   line.append(label,input);
   const parts=productPrints(p),total=metersOf(p);
   const stat=div('productStats',parts.length+' принтов · '+(total===null?'Нужен расчёт':fmt(total)+' м плёнки'));
@@ -215,11 +217,14 @@ function calculate(){
 }
 function syncFields(data){
  const active=activeProducts().length>0,m=by('meters'),q=by('pieces');
+ if(active&&!wasProductMode){manualMeters=m.value;manualPieces=q.value}
+ if(!active&&wasProductMode){m.value=manualMeters;q.value=manualPieces}
  m.readOnly=active;q.readOnly=active;
  m.style.opacity=active?'.72':'1';q.style.opacity=active?'.72':'1';
  m.title=active?'Метраж рассчитан автоматически по выбранным изделиям':'Ручной метраж';
  q.title=active?'Сумма количеств выбранных изделий':'Количество вручную';
  if(active){m.value=Number(data.totals.meters.toFixed(3));q.value=data.totals.qty}
+ wasProductMode=active;
  attr('selectedProductsCount',String(data.rows.length));
  attr('selectedPrintCount',String(data.rows.reduce((a,p)=>a+p.prints.length,0)));
 }
@@ -393,7 +398,7 @@ renderHistory=function(){
  }
 };
 ['price','cost','meters','pieces','pct','transfer','transferPrice','transferCost','bankPct'].forEach(id=>{
- by(id)?.addEventListener('input',()=>calc());
+ by(id)?.addEventListener('input',()=>{if(!wasProductMode){if(id==='meters')manualMeters=by(id).value;if(id==='pieces')manualPieces=by(id).value}calc()});
 });
 ['cash','bank'].forEach(id=>by(id).addEventListener('click',()=>calc()));
 by('printQty').readOnly=true;
