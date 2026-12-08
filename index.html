@@ -272,7 +272,7 @@ el('shareClient').onclick=()=>{if(!quoteData){alert('Укажи метраж и 
 el('downloadClient').onclick=()=>{if(!quoteData){alert('Сначала заполни параметры заказа.');return}const entry=saveHistory();if(entry)downloadPdf(entry)};
 el('saveQuote').onclick=()=>{const entry=saveHistory();if(entry){el('saveQuote').textContent='Сохранено в историю';setTimeout(()=>el('saveQuote').textContent='Сохранить в историю',1600)}else alert('Сначала заполни параметры заказа.')};
 el('copyClient').onclick=async()=>{try{await navigator.clipboard.writeText(clientQuoteText);el('copyClient').textContent='Скопировано!';setTimeout(()=>el('copyClient').textContent='Скопировать для клиента',1400)}catch(e){prompt('Скопируй расчёт',clientQuoteText)}};
-el('useLength').onclick=()=>{if(lastLength===null)return;el('meters').value=Number(lastLength.toFixed(3));el('pieces').value=Math.floor(n('printQty'));calc();updateClientQuote();tab('price')};
+
 calcLength();updateClientQuote();try{const t=localStorage.getItem('dtf-active-tab');tab(['price','length','history'].includes(t)?t:'price')}catch(e){tab('price')}
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script><script src="./multi.js"></script></body></html>
