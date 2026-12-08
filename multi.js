@@ -229,8 +229,10 @@ function syncFields(data){
  attr('selectedPrintCount',String(data.rows.reduce((a,p)=>a+p.prints.length,0)));
 }
 calc=function(){
- const t=calculate(),s=t.totals,bank=payment==='bank',valid=t.valid;
+ let t=calculate();const previousMode=wasProductMode;
  syncFields(t);
+ if(previousMode&&!wasProductMode)t=calculate();
+ const s=t.totals,bank=payment==='bank',valid=t.valid;
  by('transferFields').classList.toggle('hide',!by('transfer').checked);
  by('bankFields').classList.toggle('hide',!bank);by('bankRow').classList.toggle('hide',!bank);
  by('error').classList.toggle('hide',valid);
