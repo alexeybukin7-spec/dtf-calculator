@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="152" viewBox="0 0 1040 152" role="img" aria-label="Ракель Принт-КМВ">
+<rect x="4" y="4" width="144" height="144" rx="24" fill="#FA7530"/>
+<path d="M66 38h20v73H66z M34 104h84v20H34z" fill="#111"/>
+<text x="177" y="105" fill="#111" font-family="Arial, Helvetica, sans-serif" font-size="90" font-weight="800" letter-spacing="-4">Ракель Принт-</text>
+<text x="825" y="105" fill="#FA7530" stroke="#ED4D1B" stroke-width="1.5" font-family="Arial, Helvetica, sans-serif" font-size="89" font-weight="900" letter-spacing="-3">КМВ</text>
+</svg>
