@@ -61,7 +61,8 @@ by('savePrint').onclick=()=>{
  const idx=prints.findIndex(x=>x.id===p.id);if(idx>=0)prints[idx]=p;else prints.unshift(p);
  // Keep current-order items linked to this print recalculated on edits.
  orderItems.forEach(item=>{if(item.sourceId===p.id){item.name=p.name;item.qty=p.qty;item.meters=p.meters;item.params=p.params}});
- editing=null;by('savePrint').textContent='Сохранить принт';store(libraryKey,prints);persistOrder();renderLibrary();renderOrder();calc();
+ editing=null;by('savePrint').textContent='Сохранить принт';store(libraryKey,prints);persistOrder();['cash','bank'].forEach(id=>by(id).addEventListener('click',()=>calc()));
+renderLibrary();renderOrder();calc();
  by('choosePrint').value=p.id;
 };
 by('newPrint').onclick=()=>{editing=null;by('printName').value='';by('savePrint').textContent='Сохранить принт';by('printName').focus()};
@@ -242,7 +243,7 @@ by('useLength').onclick=()=>{
  addPrint({name:by('printName').value.trim()||'Принт '+(orderItems.length+1),qty:Math.floor(val('printQty')),meters:lastLength,params:parameters()});
  tab('price');
 };
-['price','cost','pct','transfer','transferPrice','transferCost','bankPct','cash','bank'].forEach(id=>{
+['price','cost','meters','pieces','pct','transfer','transferPrice','transferCost','bankPct'].forEach(id=>{
  by(id)?.addEventListener('input',()=>{calc()});
 });
 renderLibrary();renderOrder();calc();
